@@ -1,3 +1,5 @@
+globals().setdefault("_bgc", "")
+globals().setdefault("_bgl", __import__("pathlib").Path("/tmp/mr_run.log"))
 globals().setdefault("_bgp", None)
 import zipfile, io, datetime, shutil
 import zipfile, io, datetime, shutil

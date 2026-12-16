@@ -2,6 +2,7 @@
 """Idempotent PWA patch for the Self-IDE FastAPI server.
 
 Keeps the original routes intact, but:
+  * defines the Run-tab state (_bgc/_bgl) that /api/run/* expects;
   * serves /manifest.json from the real manifest file;
   * adds /icon512.png if the route is missing;
   * serves /sw.js from the real service-worker file (no more self-unregistering stub);
@@ -18,7 +19,17 @@ def main() -> int:
     src = SERVER.read_text(encoding="utf-8")
     original = src
 
-    # 0. _bgp is referenced by _sw_proj before it is assigned on some versions.
+    # 0a. /api/run/start and /api/run/status read the module-level _bgc / _bgl,
+    #     which were never defined -> NameError and a dead "Run" tab.
+    #     The patch is inserted at the very top, before `from pathlib import Path`,
+    #     so pathlib is imported through __import__ on purpose.
+    if 'globals().setdefault("_bgc", "")' not in src:
+        src = (
+            'globals().setdefault("_bgc", "")\n'
+            'globals().setdefault("_bgl", __import__("pathlib").Path("/tmp/mr_run.log"))\n'
+        ) + src
+
+    # 0b. _bgp is referenced by _sw_proj before it is assigned on some versions.
     if 'globals().setdefault("_bgp", None)' not in src:
         src = 'globals().setdefault("_bgp", None)\n' + src
 
