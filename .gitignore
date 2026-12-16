@@ -1,8 +1,3 @@
-.env
-.sec_*.json
-.db_*.json
 __pycache__/
 *.pyc
-venv/
-.venv/
-node_modules/
+.env
