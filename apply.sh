@@ -4,6 +4,7 @@ B=/opt/my-replit
 S=$B/projects/self-ide
 BK=$B/backups/self_last
 mkdir -p $BK/cm
+python3 $S/pwa_patch.py
 python3 -m py_compile $S/server.py
 cp $B/server.py $B/index.html $B/sw.js $B/manifest.json $BK/ 2>/dev/null || true
 cp $B/cm/*.js $BK/cm/ 2>/dev/null || true

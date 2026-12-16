@@ -1,3 +1,4 @@
+globals().setdefault("_bgp", None)
 import zipfile, io, datetime, shutil
 import zipfile, io, datetime, shutil
 import pathlib
@@ -413,17 +414,21 @@ async def live_app(proj:str,req:Request,fp:str=""):
 
 @app.get("/icon512.png")
 async def pwa_ico512():
- f=Path("/opt/my-replit/cm/icon512.png")
- return FileResponse(f if f.is_file() else "/opt/my-replit/cm/icon.png",media_type="image/png")
+ _f=Path("/opt/my-replit/cm/icon512.png")
+ return FileResponse(_f if _f.is_file() else "/opt/my-replit/cm/icon.png",media_type="image/png")
 @app.get("/manifest.json")
 async def pwa_man():
  _mf=Path("/opt/my-replit/manifest.json")
- if _mf.is_file():return FileResponse(_mf,media_type="application/manifest+json")
- return Response(json.dumps({"name":"My Replit","short_name":"My Replit","id":"/","scope":"/","start_url":"/","display":"standalone","background_color":"#0b1120","theme_color":"#0b1120","icons":[{"src":"/icon.png","sizes":"192x192","type":"image/png","purpose":"any"},{"src":"/icon512.png","sizes":"512x512","type":"image/png","purpose":"any"}]}),media_type="application/manifest+json")
+ if _mf.is_file():
+  return FileResponse(_mf,media_type="application/manifest+json",headers={"Cache-Control":"no-store"})
+ return Response(json.dumps({"name":"My Replit — мобильная IDE","short_name":"My Replit","id":"/","scope":"/","start_url":"/","display":"standalone","orientation":"portrait","background_color":"#0b1120","theme_color":"#0b1120","lang":"ru","icons":[{"src":"/icon.png","sizes":"192x192","type":"image/png","purpose":"any"},{"src":"/icon512.png","sizes":"512x512","type":"image/png","purpose":"any"}]}),media_type="application/manifest+json",headers={"Cache-Control":"no-store"})
 @app.get("/icon.png")
 async def pwa_ico():return FileResponse("/opt/my-replit/cm/icon.png",media_type="image/png")
 @app.get("/sw.js")
-async def pwa_sw():return Response("self.addEventListener('install',()=>self.skipWaiting());self.addEventListener('activate',e=>e.waitUntil(clients.claim()));self.addEventListener('fetch',()=>{});",media_type="application/javascript")
+async def pwa_sw():
+ _sf=Path("/opt/my-replit/sw.js")
+ _js=_sf.read_text("utf-8") if _sf.is_file() else "self.addEventListener('fetch',()=>{});"
+ return Response(_js,media_type="application/javascript",headers={"Cache-Control":"no-store","Service-Worker-Allowed":"/"})
 
 _bg_procs={}
 _AO_CFG=PROJECTS_DIR/".always_on.json"
@@ -667,10 +672,11 @@ async def _nocache_mw(request,call_next):
  from fastapi.responses import Response as _R
  p=request.url.path
  if p=="/sw.js":
-  js="self.addEventListener(\"install\",e=>self.skipWaiting());self.addEventListener(\"activate\",e=>e.waitUntil(caches.keys().then(ks=>Promise.all(ks.map(k=>caches.delete(k)))).then(()=>self.registration.unregister())));self.addEventListener(\"fetch\",e=>e.respondWith(fetch(e.request)));"
-  return _R(content=js,media_type="application/javascript",headers={"Cache-Control":"no-store"})
+  _sf=Path("/opt/my-replit/sw.js")
+  _js=_sf.read_text("utf-8") if _sf.is_file() else "self.addEventListener('fetch',()=>{});"
+  return _R(content=_js,media_type="application/javascript",headers={"Cache-Control":"no-store","Service-Worker-Allowed":"/"})
  resp=await call_next(request)
- if p in("/","/index.html") or p.startswith("/cm/"):
+ if p in("/","/index.html","/manifest.json","/sw.js") or p.startswith("/cm/"):
   resp.headers["Cache-Control"]="no-store, no-cache, must-revalidate, max-age=0"
  return resp
 @app.get("/reset")
@@ -783,6 +789,14 @@ def _s21_step(msg):
  dt = round(_s21_tm.monotonic() - st["t0"], 1); st["step"] = msg
  if st["steps"] and "💭" in msg and "💭" in st["steps"][-1]["msg"]: st["steps"][-1] = {"t": dt, "msg": msg}
  else: st["steps"].append({"t": dt, "msg": msg})
+ _s21_save(_s21_rid.get())
+def _s21_save(rid):
+ st = _S21_PROG.get(rid)
+ if not st: return
+ try:
+  __import__("pathlib").Path("/tmp/agent_jobs").mkdir(parents=True, exist_ok=True)
+  __import__("pathlib").Path(f"/tmp/agent_jobs/{rid}.json").write_text(__import__("json").dumps({"id": rid, "status": st["status"], "step": st["step"], "steps": st["steps"][-60:], "elapsed": round(_s21_tm.monotonic() - st["t0"], 1), "result": st.get("result"), "error": st.get("error", "")}, ensure_ascii=False), encoding="utf-8")
+ except Exception: pass
 def _s21_done():
  st = _S21_PROG.get(_s21_rid.get()); return st["steps"] if st else []
 def _s21_elapsed():
@@ -866,9 +880,9 @@ async def _s21_bg(jid, pr, md, tg, ml, auth):
   for k in oe: os.environ[k] = ml
  try:
   res = await run_agent(AgentRequest(prompt=pr), auth)
-  if _S21_PROG.get(jid, {}).get("status") == "running": _S21_PROG[jid]["status"] = "done"; _S21_PROG[jid]["result"] = res
+  if _S21_PROG.get(jid, {}).get("status") == "running": _S21_PROG[jid]["status"] = "done"; _S21_PROG[jid]["result"] = res; _s21_save(jid)
  except Exception as e:
-  if jid in _S21_PROG and _S21_PROG[jid].get("status") == "running": _S21_PROG[jid]["status"] = "error"; _S21_PROG[jid]["error"] = str(e)
+  if jid in _S21_PROG and _S21_PROG[jid].get("status") == "running": _S21_PROG[jid]["status"] = "error"; _S21_PROG[jid]["error"] = str(e); _s21_save(jid)
  finally:
   if ml and ml != "auto":
    for k, v in oe.items():
@@ -897,8 +911,21 @@ async def _s21_start(request: _s20_Req, authorization: Optional[str] = Header(No
 @app.get("/api/agent/job")
 async def _s21_job(id: str = "", authorization: Optional[str] = Header(None)):
  verify_auth(authorization); st = _S21_PROG.get(id)
- if not st: return {"status": "error", "error": "Задача не найдена"}
- return {"status": st["status"], "step": st["step"], "steps": st["steps"][-40:], "elapsed": round(_s21_tm.monotonic() - st["t0"], 1), "result": st.get("result"), "error": st.get("error", "")}
+ if st: return {"status": st["status"], "step": st["step"], "steps": st["steps"][-40:], "elapsed": round(_s21_tm.monotonic() - st["t0"], 1), "result": st.get("result"), "error": st.get("error", "")}
+ fp = __import__("pathlib").Path(f"/tmp/agent_jobs/{id}.json")
+ if fp.exists():
+  try: return __import__("json").loads(fp.read_text("utf-8"))
+  except Exception: pass
+ return {"status": "error", "error": "Задача не найдена"}
+@app.get("/api/agent/jobs")
+async def _s21_jobs(authorization: Optional[str] = Header(None)):
+ verify_auth(authorization); d = __import__("pathlib").Path("/tmp/agent_jobs")
+ if not d.exists(): return {"jobs": []}
+ items = []
+ for f in sorted(d.glob("*.json"), key=lambda x: x.stat().st_mtime, reverse=True)[:8]:
+  try: j = __import__("json").loads(f.read_text("utf-8")); items.append({"id": j.get("id"), "status": j.get("status"), "step": j.get("step"), "elapsed": j.get("elapsed", 0), "steps": j.get("steps", [])[-20:], "result": j.get("result")})
+  except Exception: pass
+ return {"jobs": items}
 @app.post("/api/agent/cancel")
 async def _s21_cancel(id: str = ""):
  pr = _S21_PROCS.pop(id, None)
