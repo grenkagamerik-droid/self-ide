@@ -411,8 +411,14 @@ async def live_app(proj:str,req:Request,fp:str=""):
  if not str(tg).startswith(str(base)) or not tg.is_file():raise HTTPException(404)
  return FileResponse(tg)
 
+@app.get("/icon512.png")
+async def pwa_ico512():
+ f=Path("/opt/my-replit/cm/icon512.png")
+ return FileResponse(f if f.is_file() else "/opt/my-replit/cm/icon.png",media_type="image/png")
 @app.get("/manifest.json")
 async def pwa_man():
+ _mf=Path("/opt/my-replit/manifest.json")
+ if _mf.is_file():return FileResponse(_mf,media_type="application/manifest+json")
  return Response(json.dumps({"name":"My Replit","short_name":"My Replit","id":"/","scope":"/","start_url":"/","display":"standalone","background_color":"#0b1120","theme_color":"#0b1120","icons":[{"src":"/icon.png","sizes":"192x192","type":"image/png","purpose":"any"},{"src":"/icon512.png","sizes":"512x512","type":"image/png","purpose":"any"}]}),media_type="application/manifest+json")
 @app.get("/icon.png")
 async def pwa_ico():return FileResponse("/opt/my-replit/cm/icon.png",media_type="image/png")
