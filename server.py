@@ -996,12 +996,48 @@ def _search_sync(ws: Path, q: str) -> List[dict]:
     return res
 
 
+async def _search_rg(ws: Path, q: str, regex: bool = False) -> Optional[List[dict]]:
+    rg = shutil.which("rg")
+    if not rg:
+        return None
+    cmd = [rg, "--json", "--ignore-case", "--max-count", "10", "--max-filesize", "300K", "--glob", "!.git", "--glob", "!node_modules", "--glob", "!__pycache__", "--glob", "!venv", "--glob", "!.venv"]
+    if not regex:
+        cmd.append("--fixed-strings")
+    cmd.extend(["--", q, "."])
+    rc, out, _ = await _run_cmd(cmd, cwd=ws, timeout=10.0)
+    if rc not in (0, 1):
+        return None
+    res = []
+    for ln in out.splitlines():
+        try:
+            ev = json.loads(ln)
+        except Exception:
+            continue
+        if ev.get("type") != "match":
+            continue
+        d = ev.get("data", {})
+        fp = d.get("path", {}).get("text", "")
+        if fp.startswith("./"):
+            fp = fp[2:]
+        txt = (d.get("lines", {}).get("text") or "").strip()[:120]
+        res.append({"file": fp, "line": int(d.get("line_number", 1)), "text": txt})
+        if len(res) >= 80:
+            break
+    return res
+
+
 @app.get("/api/search", dependencies=[Depends(verify_auth)])
-async def api_search(q: str = ""):
-    ql = q.strip().lower()
-    if not ql:
-        return {"results": []}
-    return {"results": await asyncio.to_thread(_search_sync, WORKSPACE_DIR, ql)}
+async def api_search(q: str = "", regex: bool = False):
+    qs = q.strip()
+    if not qs:
+        return {"results": [], "engine": "none", "ms": 0}
+    t0 = time.monotonic()
+    res = await _search_rg(WORKSPACE_DIR, qs, regex=regex)
+    engine = "rg"
+    if res is None:
+        engine = "py"
+        res = await asyncio.to_thread(_search_sync, WORKSPACE_DIR, qs.lower())
+    return {"results": res, "engine": engine, "ms": round((time.monotonic() - t0) * 1000, 1)}
 
 
 @app.get("/api/git/log", dependencies=[Depends(verify_auth)])
