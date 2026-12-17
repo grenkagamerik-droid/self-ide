@@ -1578,18 +1578,42 @@ async def _run_agent_core(
     hf.write_text(json.dumps(hl[-8:], ensure_ascii=False), encoding="utf-8")
 
     changed_files = []
+    diff_chunks = []
+    diff_add = 0
+    diff_del = 0
     cmd_output = ""
     cmd = ""
 
     if mode != "ask":
         for rel_path, content in (data.get("files") or {}).items():
             target = safe_path(rel_path, ws)
-            old_l = len(target.read_text("utf-8", errors="replace").splitlines()) if target.exists() else None
+            old_text = target.read_text("utf-8", errors="replace") if target.exists() else None
+            old_lines = old_text.splitlines() if old_text is not None else []
+            old_l = len(old_lines) if old_text is not None else None
             target.parent.mkdir(parents=True, exist_ok=True)
             ns = str(content)
             target.write_text(ns, encoding="utf-8")
-            nl = len(ns.splitlines())
+            new_lines = ns.splitlines()
+            nl = len(new_lines)
             changed_files.append(rel_path)
+            if old_text is None:
+                diff_add += nl
+                diff_chunks.append(f"=== + Новый: {rel_path} ===")
+                diff_chunks.extend(["+ " + l for l in new_lines[:100]])
+                if nl > 100:
+                    diff_chunks.append(f"... (+ ещё {nl - 100} строк)")
+            else:
+                ud = list(difflib.unified_diff(old_lines, new_lines, fromfile=f"a/{rel_path}", tofile=f"b/{rel_path}", lineterm="", n=2))
+                if ud:
+                    diff_chunks.append(f"=== Изменён: {rel_path} ===")
+                    for uln in ud[2:]:
+                        if uln.startswith("+") and not uln.startswith("+++"):
+                            diff_add += 1
+                        elif uln.startswith("-") and not uln.startswith("---"):
+                            diff_del += 1
+                    diff_chunks.extend(ud[2:140])
+                    if len(ud) > 140:
+                        diff_chunks.append(f"... (ещё {len(ud) - 140} строк diff)")
             if old_l is None:
                 _s21_step(f"🆕 Записан {rel_path} ({nl} строк)")
             else:
@@ -1617,6 +1641,8 @@ async def _run_agent_core(
     return {
         "reply": data.get("reply", "Готово!"),
         "changed_files": changed_files,
+        "diff": "\n".join(diff_chunks)[:14000],
+        "diff_stat": {"add": diff_add, "del": diff_del},
         "checkpoint": checkpoint,
         "command": cmd,
         "command_output": cmd_output,

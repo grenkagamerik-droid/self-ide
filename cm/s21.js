@@ -10,7 +10,9 @@
     setTimeout(()=>{b.textContent="📋";},1500);
   };
 
-  function _esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
+  (function(){const x=document.createElement("style");x.textContent=".s21df{margin-top:6px;background:#050811;border:1px solid #1e293b;border-radius:8px;padding:6px;font-family:ui-monospace,monospace;font-size:11px;line-height:1.4;max-height:240px;overflow:auto;white-space:pre;tab-size:2}.s21da{color:#4ade80;background:rgba(34,197,94,.12)}.s21dd{color:#f87171;background:rgba(239,68,68,.12)}.s21dh{color:#60a5fa;font-weight:600;margin-top:4px}.s21st-a{color:#4ade80;margin-left:4px}.s21st-d{color:#f87171;margin-left:4px}";document.head.appendChild(x);})();
+function _fmtDiff(tx){return String(tx||"").split("\n").map(l=>{const e=_esc(l);if(l.startsWith("===")||l.startsWith("@@"))return"<div class=s21dh>"+e+"</div>";if(l.startsWith("+")&&!l.startsWith("+++"))return"<div class=s21da>"+e+"</div>";if(l.startsWith("-")&&!l.startsWith("---"))return"<div class=s21dd>"+e+"</div>";return"<div>"+e+"</div>";}).join("");}
+function _esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
   function _fmtMsg(t){
     return String(t||"").split(/```/).map((pt,i)=>{
       if(i%2===1){
@@ -49,7 +51,8 @@
         dt.innerHTML="<summary>📋 Действия разработки ("+(m.elapsed||0)+"с · "+m.steps.length+")</summary><ul>"+m.steps.map(x=>"<li>+"+x.t+"с · "+_esc(x.msg)+"</li>").join("")+"</ul>";
         d.appendChild(dt);
       }
-      if(m.f&&m.f.length){
+      if(m.diff){const df=document.createElement("details");df.className="s21det";const st=m.ds?(" <span class=s21st-a>+"+(m.ds.add||0)+"</span><span class=s21st-d>-"+(m.ds.del||0)+"</span>"):"";df.innerHTML="<summary>🔍 Изменения (diff)"+st+"</summary><div class=s21df>"+_fmtDiff(m.diff)+"</div>";d.appendChild(df);}
+if(m.f&&m.f.length){
         const fw=document.createElement("div");
         m.f.forEach(fn=>{
           const b=document.createElement("span");
@@ -139,7 +142,7 @@
             const d=j.result||{};
             let rep=d.reply||"Готово";
             if(d.cmd_output)rep+="\n\n$ "+d.cmd_output;
-            msgs.push({r:"a",t:rep,f:d.changed_files,cp:d.checkpoint,steps:d.steps||j.steps||[],elapsed:d.elapsed||j.elapsed||0});
+            msgs.push({r:"a",t:rep,f:d.changed_files,cp:d.checkpoint,diff:(d.diff||"").slice(0,8000),ds:d.diff_stat||null,steps:d.steps||j.steps||[],elapsed:d.elapsed||j.elapsed||0});
             _s21Stop();renderChat();
             if(typeof loadFiles==="function")loadFiles();
             if(typeof reloadPrev==="function")reloadPrev();
