@@ -1,3 +1,8 @@
 __pycache__/
 *.pyc
 .env
+.sec_*.json
+.db_*.json
+venv/
+.venv/
+node_modules/
